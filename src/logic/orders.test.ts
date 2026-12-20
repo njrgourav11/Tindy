@@ -9,11 +9,11 @@ function baseOrder(): Order {
   return {
     id: 'o1', number: 'TND-1001', createdAt: 0, restaurantId: 'r1', restaurantName: 'Test',
     items: [{ dishId: 'd1', name: 'Biryani', price: 200, qty: 1, veg: false }],
-    addressId: 'a1', addressLabel: 'Home', addressLine: 'Street', distanceKm: 2,
+    addressId: 'a1', addressLabel: 'Home', addressLine: 'Street', addressLocation: { x: 0, y: 0 }, distanceKm: 2,
     bill: computeBill({ subtotal: 200, distanceKm: 2, couponCode: null, coupons: [], settings: DEFAULT_SETTINGS }),
     payment: 'UPI', status: 'PLACED', riderStatus: 'UNASSIGNED', riderId: null, declinedBy: [],
     prepMinutes: null, acceptedAt: null, readyAt: null, pickedUpAt: null, deliveredAt: null,
-    deliveryCode: '4821', cashToCollect: 0, riderPay: 32, commission: 36, rejectReason: null, rating: null, timeline: [],
+    deliveryCode: '4821', cashToCollect: 0, riderPay: 32, commission: 36, rejectReason: null, bank: null, pointsEarned: 0, rating: null, timeline: [],
   };
 }
 function ok(r: Result): Order {
@@ -95,10 +95,17 @@ describe('rider assignment', () => {
 
 describe('rating and codes', () => {
   it('rates delivered orders only', () => {
-    expect(rateOrder(baseOrder(), 5, [], '').ok).toBe(false);
+    expect(rateOrder(baseOrder(), 5, null, [], '').ok).toBe(false);
     const d = { ...baseOrder(), status: 'DELIVERED' as const };
-    expect(rateOrder(d, 0, [], '').ok).toBe(false);
-    expect(ok(rateOrder(d, 4, ['Tasty'], ' nice ')).rating).toEqual({ stars: 4, tags: ['Tasty'], comment: 'nice' });
+    expect(rateOrder(d, 0, null, [], '').ok).toBe(false);
+    expect(ok(rateOrder(d, 4, null, ['Tasty'], ' nice ')).rating).toEqual({ stars: 4, riderStars: null, tags: ['Tasty'], comment: 'nice' });
+  });
+  it('rates food and rider separately, once', () => {
+    const d = { ...baseOrder(), status: 'DELIVERED' as const };
+    expect(rateOrder(d, 5, 0, [], '').ok).toBe(false);
+    const rated = ok(rateOrder(d, 5, 3, [], ''));
+    expect(rated.rating).toEqual({ stars: 5, riderStars: 3, tags: [], comment: '' });
+    expect(rateOrder(rated, 4, 4, [], '').ok).toBe(false);
   });
   it('makes 4-digit codes', () => {
     expect(makeDeliveryCode(() => 0)).toBe('1000');

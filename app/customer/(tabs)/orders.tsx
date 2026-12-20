@@ -3,6 +3,7 @@ import { View } from 'react-native';
 import { router } from 'expo-router';
 import { Button } from '@/components/Button';
 import { itemsSummary, StatusBadge, timeOf } from '@/components/OrderBits';
+import { reorderToCart } from '@/hooks/useAddToCart';
 import { Screen } from '@/components/Screen';
 import { T } from '@/components/Text';
 import { Card, EmptyState, Row, SectionTitle } from '@/components/ui';
@@ -46,11 +47,23 @@ function OrderCard({ order }: { order: Order }) {
         <View style={{ marginTop: 4 }}>
           <T v="small" w="bold" color={t.c.mint}>Track order →</T>
         </View>
-      ) : order.status === 'DELIVERED' && !order.rating ? (
-        <View style={{ marginTop: 4 }}>
-          <T v="small" w="bold" color={t.c.pink}>Rate this order →</T>
-        </View>
-      ) : null}
+      ) : (
+        <Row gap={8} style={{ marginTop: 6 }}>
+          <Button
+            label="Reorder"
+            icon="repeat"
+            small
+            block={false}
+            variant="secondary"
+            onPress={() => reorderToCart(order.id, () => router.push('/customer/cart'))}
+          />
+          {order.status === 'DELIVERED' && !order.rating ? (
+            <Button label="Rate" icon="star" small block={false} variant="ghost" onPress={() => router.push(`/customer/rate/${order.id}`)} />
+          ) : order.rating ? (
+            <T v="small" dim>You rated {order.rating.stars} ★</T>
+          ) : null}
+        </Row>
+      )}
     </Card>
   );
 }

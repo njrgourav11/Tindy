@@ -162,7 +162,6 @@ function ActiveDelivery({ order, onDelivered }: { order: Order; onDelivered: (o:
   const [errorKey, setErrorKey] = useState(0);
   const [cashTaken, setCashTaken] = useState(false);
   const restaurant = cat.restaurants.find((r) => r.id === order.restaurantId);
-  const address = cat.addresses.find((a) => a.id === order.addressId);
   const { phase, startedAt } = riderPhaseFor(order);
   const needsCash = order.cashToCollect > 0;
   const readyBy = order.acceptedAt && order.prepMinutes ? order.acceptedAt + order.prepMinutes * 60_000 : null;
@@ -183,7 +182,7 @@ function ActiveDelivery({ order, onDelivered }: { order: Order; onDelivered: (o:
 
   return (
     <View style={{ marginTop: 14, gap: 12 }}>
-      {restaurant && address ? <CityMap from={restaurant.location} to={address.location} phase={phase} phaseStartedAt={startedAt} height={200} /> : null}
+      {restaurant ? <CityMap from={restaurant.location} to={order.addressLocation} phase={phase} phaseStartedAt={startedAt} height={200} /> : null}
 
       {order.status !== 'PICKED_UP' ? (
         <Card style={{ gap: 10 }}>

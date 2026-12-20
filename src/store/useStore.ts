@@ -16,16 +16,52 @@ import {
 import {
   DEFAULT_SETTINGS, HARD_MAX_KM, commissionFor, computeBill, riderPayout, type PricingSettings,
 } from '@/logic/pricing';
-import type { Catalog } from '@/logic/types';
+import { WELCOME_POINTS, pointsEarned } from '@/logic/rewards';
+import type { Address, AddressKind, Catalog, Point } from '@/logic/types';
 
 export type Role = 'customer' | 'restaurant' | 'rider' | 'admin';
+
+/** A push-style alert for the customer about one of their orders. */
+export interface CustomerNotice {
+  id: string;
+  orderId: string;
+  title: string;
+  body: string;
+  at: number;
+  read: boolean;
+}
+
+export interface PointsEntry {
+  id: string;
+  at: number;
+  label: string;
+  delta: number;
+}
+
+export interface AddressInput {
+  kind: AddressKind;
+  label: string;
+  line: string;
+  landmark: string;
+  location: Point;
+}
+
+/** Built-in sample addresses plus the customer's own. */
+export function allAddresses(cat: Catalog | null, custom: Address[]): Address[] {
+  return [...(cat?.addresses ?? []), ...custom];
+}
 export type ToastTone = 'info' | 'success' | 'error';
 
 interface Persisted {
   role: Role;
   session: { loggedIn: boolean; phone: string | null; name: string };
-  cart: { restaurantId: string | null; items: Record<string, number>; coupon: string | null };
+  cart: { restaurantId: string | null; items: Record<string, number>; coupon: string | null; usePoints: boolean };
   addressId: string;
+  customAddresses: Address[];
+  points: number;
+  pointsLog: PointsEntry[];
+  recentSearches: string[];
+  notifications: CustomerNotice[];
   vegOnly: boolean;
   orders: Order[];
   closed: Record<string, boolean>; // restaurantId -> closed
@@ -59,18 +95,27 @@ interface Actions {
 
   login(phone: string): void;
   logout(): void;
+  setName(name: string): ActionResult;
 
   addToCart(restaurantId: string, dishId: string): ActionResult;
   setQty(dishId: string, qty: number): void;
   clearCart(): void;
   replaceCartWith(restaurantId: string, dishId: string): void;
   applyCoupon(code: string | null): void;
+  setUsePoints(v: boolean): void;
   setAddress(id: string): void;
+  addAddress(a: AddressInput): { ok: true; id: string } | { ok: false; error: string };
+  updateAddress(id: string, a: AddressInput): ActionResult;
+  deleteAddress(id: string): ActionResult;
   setVegOnly(v: boolean): void;
+  addRecentSearch(q: string): void;
+  clearRecentSearches(): void;
+  markNoticesRead(ids?: string[]): void;
+  reorder(orderId: string, replace: boolean): { ok: true; added: number; skipped: string[] } | { ok: false; error: string };
 
-  placeOrder(payment: PaymentMethod): PlaceResult;
+  placeOrder(payment: PaymentMethod, bank?: string | null): PlaceResult;
   cancel(orderId: string): ActionResult;
-  rate(orderId: string, stars: number, tags: string[], comment: string): ActionResult;
+  rate(orderId: string, stars: number, riderStars: number | null, tags: string[], comment: string): ActionResult;
 
   restaurantAccept(orderId: string, prep: PrepMinutes): ActionResult;
   restaurantReject(orderId: string, reason: string): ActionResult;
@@ -99,8 +144,13 @@ export type State = Persisted & Runtime & Actions;
 const initialPersisted = (): Persisted => ({
   role: 'customer',
   session: { loggedIn: false, phone: null, name: 'Ananya' },
-  cart: { restaurantId: null, items: {}, coupon: null },
+  cart: { restaurantId: null, items: {}, coupon: null, usePoints: false },
   addressId: 'home',
+  customAddresses: [],
+  points: WELCOME_POINTS,
+  pointsLog: [{ id: 'welcome', at: 0, label: 'Welcome bonus', delta: WELCOME_POINTS }],
+  recentSearches: [],
+  notifications: [],
   vegOnly: false,
   orders: [],
   closed: {},
@@ -114,7 +164,34 @@ const initialPersisted = (): Persisted => ({
 });
 
 const PERSIST_KEYS = Object.keys(initialPersisted()) as (keyof Persisted)[];
+const EMPTY_CART: Persisted['cart'] = { restaurantId: null, items: {}, coupon: null, usePoints: false };
 let toastSeq = 0;
+let idSeq = 0;
+const uid = (p: string) => `${p}-${Date.now().toString(36)}-${(++idSeq).toString(36)}`;
+
+/** What the customer should hear about when an order changes. Null = nothing new. */
+function noticeFor(prev: Order, next: Order, riderName: string | null): { title: string; body: string } | null {
+  if (prev.status !== next.status) {
+    switch (next.status) {
+      case 'PREPARING':
+        return { title: 'Order accepted', body: `${next.restaurantName} is preparing your food${next.prepMinutes ? `, ready in about ${next.prepMinutes} min` : ''}.` };
+      case 'READY':
+        return { title: 'Food is ready', body: `Packed and waiting for ${riderName ?? 'your rider'}.` };
+      case 'PICKED_UP':
+        return { title: 'On the way', body: `${riderName ?? 'Your rider'} picked up your order. Keep code ${next.deliveryCode} ready.` };
+      case 'DELIVERED':
+        return { title: 'Delivered', body: next.pointsEarned > 0 ? `Enjoy your meal! You earned ${next.pointsEarned} points.` : 'Enjoy your meal!' };
+      case 'REJECTED':
+        return { title: 'Order declined', body: `${next.restaurantName} couldn't take it${next.rejectReason ? `: ${next.rejectReason}` : ''}. Any payment is refunded.` };
+      default:
+        return null;
+    }
+  }
+  if (prev.riderStatus !== 'ASSIGNED' && next.riderStatus === 'ASSIGNED') {
+    return { title: 'Rider assigned', body: `${riderName ?? 'A rider'} will pick up your order from ${next.restaurantName}.` };
+  }
+  return null;
+}
 
 export const useStore = create<State>()(
   persist(
@@ -125,11 +202,30 @@ export const useStore = create<State>()(
         if (!order) return { ok: false, error: 'Order not found' };
         const r = fn(order);
         if (!r.ok) return r;
-        set({ orders: get().orders.map((o) => (o.id === orderId ? r.order : o)) });
+        const rider = r.order.riderId ? get().catalog?.riders.find((x) => x.id === r.order.riderId)?.name ?? null : null;
+        const n = noticeFor(order, r.order, rider);
+        set({
+          orders: get().orders.map((o) => (o.id === orderId ? r.order : o)),
+          ...(n ? { notifications: [{ id: uid('n'), orderId, at: Date.now(), read: false, ...n }, ...get().notifications].slice(0, 50) } : {}),
+        });
         return { ok: true };
       };
 
       const riderName = (id: string) => get().catalog?.riders.find((r) => r.id === id)?.name ?? 'Rider';
+
+      const addPoints = (delta: number, label: string) => {
+        if (!delta) return;
+        set({
+          points: Math.max(0, get().points + delta),
+          pointsLog: [{ id: uid('p'), at: Date.now(), label, delta }, ...get().pointsLog].slice(0, 100),
+        });
+      };
+
+      /** Give back points spent on an order that will not be delivered. */
+      const refundPoints = (orderId: string) => {
+        const o = get().orders.find((x) => x.id === orderId);
+        if (o && o.bill.pointsUsed > 0) addPoints(o.bill.pointsUsed, `Refund for ${o.number}`);
+      };
 
       /** Offer to the best online rider who hasn't declined. Current rider first. */
       const autoDispatch = (orderId: string) => {
@@ -161,6 +257,12 @@ export const useStore = create<State>()(
 
         login: (phone) => set({ session: { ...get().session, loggedIn: true, phone } }),
         logout: () => set({ session: { ...get().session, loggedIn: false, phone: null } }),
+        setName: (name) => {
+          const clean = name.replace(/\s+/g, ' ').trim().slice(0, 30);
+          if (clean.length < 2) return { ok: false, error: 'Enter at least 2 letters' };
+          set({ session: { ...get().session, name: clean } });
+          return { ok: true };
+        },
 
         addToCart: (restaurantId, dishId) => {
           const { cart, outOfStock, closed } = get();
@@ -180,21 +282,78 @@ export const useStore = create<State>()(
           if (qty <= 0) delete items[dishId];
           else items[dishId] = Math.min(20, qty);
           const empty = Object.keys(items).length === 0;
-          set({ cart: { restaurantId: empty ? null : cart.restaurantId, items, coupon: empty ? null : cart.coupon } });
+          set({ cart: { ...cart, restaurantId: empty ? null : cart.restaurantId, items, coupon: empty ? null : cart.coupon } });
         },
-        clearCart: () => set({ cart: { restaurantId: null, items: {}, coupon: null } }),
+        clearCart: () => set({ cart: { ...EMPTY_CART } }),
         replaceCartWith: (restaurantId, dishId) =>
-          set({ cart: { restaurantId, items: { [dishId]: 1 }, coupon: null } }),
+          set({ cart: { ...EMPTY_CART, restaurantId, items: { [dishId]: 1 } } }),
         applyCoupon: (code) => set({ cart: { ...get().cart, coupon: code ? code.trim().toUpperCase() : null } }),
-        setAddress: (addressId) => set({ addressId }),
+        setUsePoints: (usePoints) => set({ cart: { ...get().cart, usePoints } }),
+        setAddress: (addressId) => {
+          if (allAddresses(get().catalog, get().customAddresses).some((a) => a.id === addressId)) set({ addressId });
+        },
+        addAddress: (a) => {
+          const err = addressError(a);
+          if (err) return { ok: false, error: err };
+          if (get().customAddresses.length >= 10) return { ok: false, error: 'You can save up to 10 addresses' };
+          const id = uid('addr');
+          set({ customAddresses: [...get().customAddresses, { ...cleanAddress(a), id, custom: true }], addressId: id });
+          return { ok: true, id };
+        },
+        updateAddress: (id, a) => {
+          const err = addressError(a);
+          if (err) return { ok: false, error: err };
+          if (!get().customAddresses.some((x) => x.id === id)) return { ok: false, error: 'Only addresses you added can be edited' };
+          set({ customAddresses: get().customAddresses.map((x) => (x.id === id ? { ...cleanAddress(a), id, custom: true } : x)) });
+          return { ok: true };
+        },
+        deleteAddress: (id) => {
+          if (!get().customAddresses.some((x) => x.id === id)) return { ok: false, error: 'Only addresses you added can be deleted' };
+          const customAddresses = get().customAddresses.filter((x) => x.id !== id);
+          set({ customAddresses, addressId: get().addressId === id ? 'home' : get().addressId });
+          return { ok: true };
+        },
         setVegOnly: (vegOnly) => set({ vegOnly }),
+        addRecentSearch: (q) => {
+          const term = q.replace(/\s+/g, ' ').trim().slice(0, 40);
+          if (term.length < 2) return;
+          const rest = get().recentSearches.filter((x) => x.toLowerCase() !== term.toLowerCase());
+          set({ recentSearches: [term, ...rest].slice(0, 6) });
+        },
+        clearRecentSearches: () => set({ recentSearches: [] }),
+        markNoticesRead: (ids) => {
+          const want = ids ? new Set(ids) : null;
+          if (!get().notifications.some((n) => !n.read && (!want || want.has(n.id)))) return;
+          set({ notifications: get().notifications.map((n) => (!want || want.has(n.id) ? { ...n, read: true } : n)) });
+        },
+        reorder: (orderId, replace) => {
+          const s = get();
+          const order = s.orders.find((o) => o.id === orderId);
+          const cat = s.catalog;
+          if (!order || !cat) return { ok: false, error: 'Order not found' };
+          if (s.closed[order.restaurantId]) return { ok: false, error: `${order.restaurantName} is closed right now` };
+          if (!replace && s.cart.restaurantId && s.cart.restaurantId !== order.restaurantId && Object.keys(s.cart.items).length > 0) {
+            return { ok: false, error: 'DIFFERENT_RESTAURANT' };
+          }
+          const items: Record<string, number> = {};
+          const skipped: string[] = [];
+          for (const i of order.items) {
+            const exists = cat.dishes.some((d) => d.id === i.dishId);
+            if (!exists || s.outOfStock[i.dishId]) skipped.push(i.name);
+            else items[i.dishId] = Math.min(20, i.qty);
+          }
+          const added = Object.keys(items).length;
+          if (added === 0) return { ok: false, error: 'None of these items are available right now' };
+          set({ cart: { ...EMPTY_CART, restaurantId: order.restaurantId, items } });
+          return { ok: true, added, skipped };
+        },
 
-        placeOrder: (payment) => {
+        placeOrder: (payment, bank = null) => {
           const s = get();
           const cat = s.catalog;
           if (!cat) return { ok: false, error: 'Still loading, try again' };
           const restaurant = cat.restaurants.find((r) => r.id === s.cart.restaurantId);
-          const address = cat.addresses.find((a) => a.id === s.addressId);
+          const address = allAddresses(cat, s.customAddresses).find((a) => a.id === s.addressId);
           if (!restaurant || !address) return { ok: false, error: 'Your cart is empty' };
           if (s.closed[restaurant.id]) return { ok: false, error: `${restaurant.name} just closed` };
 
@@ -208,12 +367,16 @@ export const useStore = create<State>()(
 
           const subtotal = items.reduce((t, i) => t + i.price * i.qty, 0);
           const distanceKm = roadDistanceKm(restaurant.location, address.location);
-          const bill = computeBill({ subtotal, distanceKm, couponCode: s.cart.coupon, coupons: cat.coupons, settings: s.settings });
+          const bill = computeBill({
+            subtotal, distanceKm, couponCode: s.cart.coupon, coupons: cat.coupons, settings: s.settings,
+            pointsBalance: s.cart.usePoints ? s.points : 0,
+          });
           if (!bill.deliverable) return { ok: false, error: bill.blockedMessage ?? 'Not deliverable' };
           if (bill.shortBy > 0) return { ok: false, error: `Add ₹${bill.shortBy} more to place this order` };
           if (payment === 'CASH' && !bill.cashAllowed) {
             return { ok: false, error: `Cash is available up to ${s.settings.cashMaxKm} km` };
           }
+          if (payment === 'NETBANKING' && !bank) return { ok: false, error: 'Choose your bank' };
 
           const seq = s.seq + 1;
           const now = Date.now();
@@ -227,6 +390,7 @@ export const useStore = create<State>()(
             addressId: address.id,
             addressLabel: address.label,
             addressLine: address.line,
+            addressLocation: { ...address.location },
             distanceKm,
             bill,
             payment,
@@ -244,19 +408,26 @@ export const useStore = create<State>()(
             riderPay: riderPayout(distanceKm),
             commission: commissionFor(bill.subtotal, s.settings.commissionPct),
             rejectReason: null,
+            bank: payment === 'NETBANKING' ? bank : null,
+            pointsEarned: 0,
             rating: null,
             timeline: [{ at: now, label: payment === 'CASH' ? 'Order placed · Cash on delivery' : 'Order placed · Payment successful' }],
           };
           set({
             seq,
             orders: [order, ...s.orders],
-            cart: { restaurantId: null, items: {}, coupon: null },
+            cart: { ...EMPTY_CART },
             restaurantViewId: restaurant.id,
           });
+          if (bill.pointsUsed > 0) addPoints(-bill.pointsUsed, `Used on ${order.number}`);
           return { ok: true, orderId: order.id };
         },
-        cancel: (orderId) => update(orderId, (o) => cancelOrder(o, Date.now())),
-        rate: (orderId, stars, tags, comment) => update(orderId, (o) => rateOrder(o, stars, tags, comment)),
+        cancel: (orderId) => {
+          const r = update(orderId, (o) => cancelOrder(o, Date.now()));
+          if (r.ok) refundPoints(orderId);
+          return r;
+        },
+        rate: (orderId, stars, riderStars, tags, comment) => update(orderId, (o) => rateOrder(o, stars, riderStars, tags, comment)),
 
         restaurantAccept: (orderId, prep) => {
           const r = update(orderId, (o) => acceptOrder(o, prep, Date.now()));
@@ -268,7 +439,10 @@ export const useStore = create<State>()(
         },
         restaurantReject: (orderId, reason) => {
           const r = update(orderId, (o) => rejectOrder(o, reason, Date.now()));
-          if (r.ok) get().acknowledgeAlert(orderId);
+          if (r.ok) {
+            get().acknowledgeAlert(orderId);
+            refundPoints(orderId);
+          }
           return r;
         },
         restaurantReady: (orderId) => {
@@ -319,7 +493,15 @@ export const useStore = create<State>()(
         },
         riderDeliver: (orderId, code) => {
           const id = get().currentRiderId;
-          return update(orderId, (o) => deliver(o, id, code, Date.now()));
+          const r = update(orderId, (o) => {
+            const d = deliver(o, id, code, Date.now());
+            return d.ok ? { ok: true, order: { ...d.order, pointsEarned: pointsEarned(o.bill.subtotal - o.bill.discount - o.bill.pointsUsed) } } : d;
+          });
+          if (r.ok) {
+            const o = get().orders.find((x) => x.id === orderId);
+            if (o && o.pointsEarned > 0) addPoints(o.pointsEarned, `Earned on ${o.number}`);
+          }
+          return r;
         },
 
         adminAssign: (orderId, riderId) => {
@@ -356,7 +538,7 @@ export const useStore = create<State>()(
     },
     {
       name: 'tindy-demo',
-      version: 1,
+      version: 2,
       storage: createJSONStorage(() => AsyncStorage),
       partialize: (s) => Object.fromEntries(PERSIST_KEYS.map((k) => [k, s[k]])) as unknown as Persisted,
       // Any stored shape from an older build is thrown away rather than risk a crash.
@@ -374,6 +556,7 @@ export const useStore = create<State>()(
         if (safe.settings && (!Array.isArray(safe.settings.slabs) || safe.settings.slabs.length !== 4)) {
           safe.settings = base.settings;
         }
+        if (safe.cart) safe.cart = { ...base.cart, ...safe.cart, usePoints: safe.cart.usePoints === true };
         return { ...current, ...safe };
       },
       onRehydrateStorage: () => () => {
@@ -390,4 +573,22 @@ export function toastIfError(r: ActionResult | PlaceResult): boolean {
     return false;
   }
   return true;
+}
+
+function addressError(a: AddressInput): string | null {
+  if (a.line.trim().length < 5) return 'Enter your house or flat and street';
+  if (a.kind === 'other' && a.label.trim().length < 2) return 'Give this address a name';
+  if (!Number.isFinite(a.location.x) || !Number.isFinite(a.location.y)) return 'Pick your area';
+  return null;
+}
+
+function cleanAddress(a: AddressInput): Omit<Address, 'id'> {
+  const label = a.kind === 'home' ? 'Home' : a.kind === 'work' ? 'Work' : a.label.trim().slice(0, 20);
+  return {
+    kind: a.kind,
+    label,
+    line: a.line.replace(/\s+/g, ' ').trim().slice(0, 80),
+    landmark: a.landmark.replace(/\s+/g, ' ').trim().slice(0, 60),
+    location: { x: a.location.x, y: a.location.y },
+  };
 }

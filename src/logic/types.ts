@@ -20,6 +20,9 @@ export interface Restaurant {
   tint: string; // card background tint
   location: Point;
   promoted?: boolean;
+  /** Opening hours, 24h clock, e.g. "11:00". Shown to customers. */
+  opensAt: string;
+  closesAt: string;
 }
 
 export interface Dish {
@@ -37,11 +40,22 @@ export interface Dish {
 
 export interface Category { id: string; label: string; art: DishArtKind }
 
+export type AddressKind = 'home' | 'work' | 'other';
+
 export interface Address {
   id: string;
+  kind: AddressKind;
   label: string;
   line: string;
   landmark: string;
+  location: Point;
+  /** Added by the customer in the app (can be edited or deleted). */
+  custom?: boolean;
+}
+
+/** A neighbourhood customers can pick when adding an address. */
+export interface Area {
+  name: string;
   location: Point;
 }
 
@@ -69,4 +83,5 @@ export interface Catalog {
   addresses: Address[];
   riders: Rider[];
   coupons: Coupon[];
+  areas: Area[];
 }

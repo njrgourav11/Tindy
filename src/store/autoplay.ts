@@ -5,7 +5,7 @@
 import { router } from 'expo-router';
 import { goRole } from '@/navigation';
 import { describeRestaurant } from './selectors';
-import { useStore, type ActionResult } from './useStore';
+import { allAddresses, useStore, type ActionResult } from './useStore';
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 class Cancelled extends Error {}
@@ -41,7 +41,8 @@ export async function runAutoplay() {
     if (!S().ridersOnline[S().currentRiderId]) S().setRiderOnline(S().currentRiderId, true);
 
     // Pick an open, deliverable restaurant (prefer the biryani place).
-    const address = cat.addresses.find((a) => a.id === S().addressId) ?? cat.addresses[0];
+    const list = allAddresses(cat, S().customAddresses);
+    const address = list.find((a) => a.id === S().addressId) ?? list[0];
     const views = cat.restaurants.map((r) => describeRestaurant(r, address, S().settings, !!S().closed[r.id]));
     const pick = views.find((v) => v.restaurant.id === 'silk-city-biryani' && v.orderable) ?? views.find((v) => v.orderable);
     if (!pick || !pick.check.ok) throw new Error('No restaurant can deliver right now. Check Admin settings.');

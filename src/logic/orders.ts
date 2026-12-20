@@ -3,10 +3,18 @@
  * result with the next order, or an error. Nothing here throws.
  */
 import type { Bill } from './pricing';
+import type { Point } from './types';
 
 export type OrderStatus = 'PLACED' | 'PREPARING' | 'READY' | 'PICKED_UP' | 'DELIVERED' | 'REJECTED' | 'CANCELLED';
 export type RiderStatus = 'UNASSIGNED' | 'OFFERED' | 'ASSIGNED';
-export type PaymentMethod = 'UPI' | 'CARD' | 'CASH';
+export type PaymentMethod = 'UPI' | 'CARD' | 'NETBANKING' | 'CASH';
+
+export const PAYMENT_LABEL: Record<PaymentMethod, string> = {
+  UPI: 'UPI',
+  CARD: 'card',
+  NETBANKING: 'net banking',
+  CASH: 'cash',
+};
 export type PrepMinutes = 15 | 20 | 30;
 export const PREP_OPTIONS: PrepMinutes[] = [15, 20, 30];
 
@@ -55,6 +63,8 @@ export interface Order {
   addressId: string;
   addressLabel: string;
   addressLine: string;
+  /** Where the order goes, frozen at checkout so later address edits don't move it. */
+  addressLocation: Point;
   distanceKm: number;
   bill: Bill;
   payment: PaymentMethod;
@@ -72,8 +82,21 @@ export interface Order {
   riderPay: number;
   commission: number;
   rejectReason: string | null;
-  rating: { stars: number; tags: string[]; comment: string } | null;
+  /** Bank name for net banking, null otherwise. */
+  bank: string | null;
+  /** Points credited when delivered (0 until then). */
+  pointsEarned: number;
+  rating: OrderRating | null;
   timeline: TimelineEvent[];
+}
+
+export interface OrderRating {
+  /** Food, 1-5. */
+  stars: number;
+  /** Rider, 1-5, or null if the order had no rider rating. */
+  riderStars: number | null;
+  tags: string[];
+  comment: string;
 }
 
 export type Result = { ok: true; order: Order } | { ok: false; error: string };
@@ -179,10 +202,14 @@ export function deliver(order: Order, riderId: string, code: string, now: number
   return move(order, 'DELIVERED', now, 'Delivered. Enjoy your meal!', { deliveredAt: now });
 }
 
-export function rateOrder(order: Order, stars: number, tags: string[], comment: string): Result {
+const validStars = (n: number) => Number.isInteger(n) && n >= 1 && n <= 5;
+
+export function rateOrder(order: Order, stars: number, riderStars: number | null, tags: string[], comment: string): Result {
   if (order.status !== 'DELIVERED') return { ok: false, error: 'You can rate after delivery' };
-  if (!Number.isInteger(stars) || stars < 1 || stars > 5) return { ok: false, error: 'Choose 1 to 5 stars' };
-  return { ok: true, order: { ...order, rating: { stars, tags, comment: comment.trim() } } };
+  if (order.rating) return { ok: false, error: 'You already rated this order' };
+  if (!validStars(stars)) return { ok: false, error: 'Rate the food from 1 to 5 stars' };
+  if (riderStars !== null && !validStars(riderStars)) return { ok: false, error: 'Rate the rider from 1 to 5 stars' };
+  return { ok: true, order: { ...order, rating: { stars, riderStars, tags, comment: comment.trim().slice(0, 300) } } };
 }
 
 /** Index of the status in the happy path, for progress UIs. -1 for REJECTED/CANCELLED. */

@@ -12,6 +12,7 @@ import { Screen } from '@/components/Screen';
 import { T } from '@/components/Text';
 import { Card, EmptyState, Row, Toggle } from '@/components/ui';
 import { VegMark } from '@/components/VegMark';
+import { formatHours } from '@/logic/hours';
 import { slabLabel } from '@/logic/pricing';
 import { useCart, useMenu, useRestaurantView } from '@/store/selectors';
 import { useStore } from '@/store/useStore';
@@ -71,6 +72,18 @@ export default function RestaurantMenu() {
           </Row>
           <T dim style={{ marginTop: 2 }}>{r.cuisine}</T>
           <T v="small" faint>{r.area} · {view.distanceKm.toFixed(1)} km · {r.ratingCount} ratings · ₹{r.priceForTwo} for two</T>
+          <Row gap={8} style={{ marginTop: 6, flexWrap: 'wrap' }}>
+            <Row gap={4}>
+              <Icon name="clock" size={14} color={t.c.textDim} />
+              <T v="small" dim>Open {formatHours(r.opensAt, r.closesAt)}</T>
+            </Row>
+            {r.pureVeg ? (
+              <Row gap={4}>
+                <VegMark veg size={12} />
+                <T v="small" w="semibold" color={t.c.mint}>Pure veg</T>
+              </Row>
+            ) : null}
+          </Row>
           <View style={[styles.infoRow, { borderTopColor: t.c.border }]}>
             <Info icon="clock" label={slab ? `${slab.etaMin}–${slab.etaMax} min` : '—'} />
             <Info icon="bike" label={slab ? `₹${slab.fee} delivery` : 'No delivery'} />

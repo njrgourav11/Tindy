@@ -1,6 +1,7 @@
 /**
  * Pricing rules. Pure functions only: no store, no React.
  */
+import { maxRedeemable } from './rewards';
 import type { Coupon } from './types';
 
 export interface Slab {
@@ -104,6 +105,8 @@ export interface BillInput {
   couponCode: string | null;
   coupons: Coupon[];
   settings: PricingSettings;
+  /** Points balance the customer chose to spend (0 or absent = none). Capped by the rules in rewards.ts. */
+  pointsBalance?: number;
 }
 
 export interface Bill {
@@ -111,6 +114,8 @@ export interface Bill {
   deliveryFee: number; // charged
   deliveryFeeBase: number; // before coupon
   discount: number;
+  /** Points spent on this order (1 point = ₹1). */
+  pointsUsed: number;
   gst: number;
   gstRate: number;
   total: number;
@@ -149,7 +154,9 @@ export function computeBill(input: BillInput): Bill {
   }
 
   const deliveryFee = freeDelivery ? 0 : deliveryFeeBase;
-  const taxable = Math.max(0, subtotal - discount);
+  const afterCoupon = Math.max(0, subtotal - discount);
+  const pointsUsed = maxRedeemable(input.pointsBalance ?? 0, afterCoupon);
+  const taxable = afterCoupon - pointsUsed;
   const gst = Math.round(taxable * input.settings.gstRate);
   const total = taxable + deliveryFee + gst;
   const minOrder = slab ? slab.minOrder : 0;
@@ -159,6 +166,7 @@ export function computeBill(input: BillInput): Bill {
     deliveryFee,
     deliveryFeeBase,
     discount,
+    pointsUsed,
     gst,
     gstRate: input.settings.gstRate,
     total,

@@ -11,6 +11,7 @@ export default function CustomerLayout() {
       <Stack.Screen name="login" options={{ animation: 'fade' }} />
       <Stack.Screen name="otp" />
       <Stack.Screen name="address" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
+      <Stack.Screen name="address-edit" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
     </Stack>
   );
 }

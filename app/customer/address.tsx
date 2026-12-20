@@ -1,20 +1,21 @@
 import React from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
-import { Button, tapFeedback } from '@/components/Button';
+import { Button, IconButton, tapFeedback } from '@/components/Button';
 import { Icon } from '@/components/Icon';
 import { Header, Screen } from '@/components/Screen';
 import { T } from '@/components/Text';
 import { Badge, Gap, Row } from '@/components/ui';
 import { roadDistanceKm } from '@/logic/geo';
 import { checkDelivery } from '@/logic/pricing';
-import { useCatalog } from '@/store/selectors';
+import { useAddresses, useCatalog } from '@/store/selectors';
 import { useStore } from '@/store/useStore';
 import { useTheme } from '@/theme';
 
 export default function AddressPicker() {
   const t = useTheme();
   const cat = useCatalog();
+  const addresses = useAddresses();
   const selected = useStore((s) => s.addressId);
   const setAddress = useStore((s) => s.setAddress);
   const settings = useStore((s) => s.settings);
@@ -23,7 +24,7 @@ export default function AddressPicker() {
 
   return (
     <Screen header={<Header title="Choose delivery address" subtitle={restaurant ? `Fees shown for ${restaurant.name}` : undefined} />}>
-      {cat.addresses.map((a) => {
+      {addresses.map((a) => {
         const active = a.id === selected;
         const d = restaurant ? roadDistanceKm(restaurant.location, a.location) : null;
         const check = d !== null ? checkDelivery(d, settings) : null;
@@ -44,11 +45,14 @@ export default function AddressPicker() {
             </View>
             <View style={{ flex: 1, gap: 2 }}>
               <Row gap={8}>
-                <Icon name={a.id === 'work' ? 'store' : 'home'} size={16} color={t.c.text} />
-                <T w="bold">{a.label}</T>
+                <Icon name={a.kind === 'work' ? 'store' : a.kind === 'home' ? 'home' : 'pin'} size={16} color={t.c.text} />
+                <T w="bold" style={{ flex: 1 }}>{a.label}</T>
+                {a.custom ? (
+                  <IconButton name="edit" label={`Edit ${a.label}`} size={18} bg="transparent" onPress={() => router.push({ pathname: '/customer/address-edit', params: { id: a.id } })} />
+                ) : null}
               </Row>
               <T v="small" dim>{a.line}</T>
-              <T v="small" faint>{a.landmark}</T>
+              {a.landmark ? <T v="small" faint>{a.landmark}</T> : null}
               {check ? (
                 <View style={{ marginTop: 6 }}>
                   {check.ok ? (
@@ -63,7 +67,7 @@ export default function AddressPicker() {
         );
       })}
       <Gap h={8} />
-      <Button label="Add new address" variant="ghost" icon="plus" onPress={() => useStore.getState().showToast('Adding addresses is turned off in this demo')} />
+      <Button label="Add new address" variant="secondary" icon="plus" onPress={() => router.push('/customer/address-edit')} />
     </Screen>
   );
 }

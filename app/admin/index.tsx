@@ -45,7 +45,7 @@ function AdminOrder({ order, onAssign }: { order: Order; onAssign: () => void })
         </Row>
         <T v="small" dim numberOfLines={1}>{order.restaurantName} → {order.addressLabel}</T>
         <Row between>
-          <T v="small" faint>{timeOf(order.createdAt)} · {order.distanceKm.toFixed(1)} km · {order.payment}</T>
+          <T v="small" faint>{timeOf(order.createdAt)} · {order.distanceKm.toFixed(1)} km · {order.payment === 'NETBANKING' ? 'Net banking' : order.payment === 'CASH' ? 'Cash' : order.payment}</T>
           <T w="bold">₹{order.bill.total}</T>
         </Row>
         <Row between>

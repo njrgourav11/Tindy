@@ -5,30 +5,43 @@ import { Button, tapFeedback } from '@/components/Button';
 import { Icon } from '@/components/Icon';
 import { Header, Screen } from '@/components/Screen';
 import { T } from '@/components/Text';
-import { Chip, EmptyState, Gap } from '@/components/ui';
-import { useOrder } from '@/store/selectors';
+import { Card, Chip, EmptyState, Gap } from '@/components/ui';
+import { riderById, useCatalog, useOrder } from '@/store/selectors';
 import { toastIfError, useStore } from '@/store/useStore';
 import { TOUCH, useTheme } from '@/theme';
 
-const TAGS = ['Tasty', 'Hot & fresh', 'Good packaging', 'On time', 'Polite rider', 'Value for money'];
+const FOOD_TAGS = ['Tasty', 'Hot & fresh', 'Good packaging', 'Good portion', 'Value for money'];
+const RIDER_TAGS = ['On time', 'Polite', 'Handled with care', 'Easy to find'];
 const WORDS = ['', 'Bad', 'Not great', 'Okay', 'Good', 'Loved it!'];
 
 export default function Rate() {
   const t = useTheme();
   const { id } = useLocalSearchParams<{ id: string }>();
   const order = useOrder(id);
+  const cat = useCatalog();
   const rate = useStore((s) => s.rate);
   const [stars, setStars] = useState(0);
+  const [riderStars, setRiderStars] = useState(0);
   const [tags, setTags] = useState<string[]>([]);
   const [comment, setComment] = useState('');
 
   if (!order) {
     return (
       <Screen header={<Header title="Rate" />}>
-        <EmptyState icon="star" title="Order not found" />
+        <EmptyState icon="star" title="Order not found" action={<Button label="Go home" onPress={() => router.replace('/customer/home')} />} />
       </Screen>
     );
   }
+  if (order.rating) {
+    return (
+      <Screen header={<Header title="Rate your order" />}>
+        <EmptyState icon="star" title="Thanks, you've rated this order" action={<Button label="Back to order" onPress={() => router.back()} />} />
+      </Screen>
+    );
+  }
+
+  const rider = riderById(cat, order.riderId);
+  const toggle = (tag: string) => setTags((x) => (x.includes(tag) ? x.filter((y) => y !== tag) : [...x, tag]));
 
   return (
     <Screen
@@ -36,46 +49,48 @@ export default function Rate() {
       header={<Header title="Rate your order" subtitle={`${order.restaurantName} · ${order.number}`} />}
       footer={
         <Button
-          label="Submit rating"
+          label={stars === 0 ? 'Rate the food to submit' : 'Submit rating'}
           disabled={stars === 0}
           onPress={() => {
-            if (toastIfError(rate(order.id, stars, tags, comment))) {
+            if (toastIfError(rate(order.id, stars, rider && riderStars > 0 ? riderStars : null, tags, comment))) {
               useStore.getState().showToast('Thanks for your rating!', 'success');
-              router.back();
+              if (router.canGoBack()) router.back();
+              else router.replace(`/customer/track/${order.id}`);
             }
           }}
         />
       }
     >
-      <T v="h2" w="extrabold" center>How was your food?</T>
-      <Gap h={16} />
-      <View style={styles.stars}>
-        {[1, 2, 3, 4, 5].map((n) => (
-          <Pressable
-            key={n}
-            accessibilityRole="button"
-            accessibilityLabel={`${n} star${n > 1 ? 's' : ''}`}
-            accessibilityState={{ selected: n <= stars }}
-            onPress={() => {
-              tapFeedback();
-              setStars(n);
-            }}
-            style={styles.star}
-          >
-            <Icon name={n <= stars ? 'star' : 'star-outline'} size={40} color={n <= stars ? t.c.mint : t.c.textFaint} strokeWidth={1.6} />
-          </Pressable>
-        ))}
-      </View>
-      <T v="h3" w="bold" center color={t.c.mint} style={{ minHeight: 24 }}>{WORDS[stars]}</T>
-      <Gap h={20} />
-      <T w="semibold" dim>What went well?</T>
-      <Gap h={10} />
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-        {TAGS.map((tag) => (
-          <Chip key={tag} label={tag} active={tags.includes(tag)} onPress={() => setTags((x) => (x.includes(tag) ? x.filter((y) => y !== tag) : [...x, tag]))} />
-        ))}
-      </View>
-      <Gap h={20} />
+      <Card>
+        <T v="h3" w="extrabold" center>How was the food?</T>
+        <T v="small" dim center>{order.restaurantName}</T>
+        <Gap h={8} />
+        <Stars value={stars} onChange={setStars} label="food" />
+        <T w="bold" center color={t.c.mint} style={{ minHeight: 22 }}>{WORDS[stars]}</T>
+        <Gap h={8} />
+        <View style={styles.tags}>
+          {FOOD_TAGS.map((tag) => <Chip key={tag} label={tag} active={tags.includes(tag)} onPress={() => toggle(tag)} />)}
+        </View>
+      </Card>
+
+      {rider ? (
+        <>
+          <Gap h={12} />
+          <Card>
+            <T v="h3" w="extrabold" center>How was {rider.name.split(' ')[0]}?</T>
+            <T v="small" dim center>Your delivery partner · optional</T>
+            <Gap h={8} />
+            <Stars value={riderStars} onChange={setRiderStars} label="rider" />
+            <T w="bold" center color={t.c.mint} style={{ minHeight: 22 }}>{WORDS[riderStars]}</T>
+            <Gap h={8} />
+            <View style={styles.tags}>
+              {RIDER_TAGS.map((tag) => <Chip key={tag} label={tag} active={tags.includes(tag)} onPress={() => toggle(tag)} />)}
+            </View>
+          </Card>
+        </>
+      ) : null}
+
+      <Gap h={12} />
       <TextInput
         value={comment}
         onChangeText={setComment}
@@ -90,8 +105,32 @@ export default function Rate() {
   );
 }
 
+function Stars({ value, onChange, label }: { value: number; onChange: (n: number) => void; label: string }) {
+  const t = useTheme();
+  return (
+    <View style={styles.stars}>
+      {[1, 2, 3, 4, 5].map((n) => (
+        <Pressable
+          key={n}
+          accessibilityRole="button"
+          accessibilityLabel={`Rate ${label} ${n} star${n > 1 ? 's' : ''}`}
+          accessibilityState={{ selected: n <= value }}
+          onPress={() => {
+            tapFeedback();
+            onChange(n);
+          }}
+          style={styles.star}
+        >
+          <Icon name={n <= value ? 'star' : 'star-outline'} size={36} color={n <= value ? t.c.mint : t.c.textFaint} strokeWidth={1.6} />
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
-  stars: { flexDirection: 'row', justifyContent: 'center', gap: 2 },
-  star: { width: TOUCH + 8, height: TOUCH + 8, alignItems: 'center', justifyContent: 'center' },
-  input: { minHeight: 100, borderRadius: 14, borderWidth: 1, padding: 14, fontSize: 15, textAlignVertical: 'top' },
+  stars: { flexDirection: 'row', justifyContent: 'center' },
+  star: { width: TOUCH + 4, height: TOUCH + 4, alignItems: 'center', justifyContent: 'center' },
+  tags: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'center' },
+  input: { minHeight: 96, borderRadius: 14, borderWidth: 1, padding: 14, fontSize: 15, textAlignVertical: 'top' },
 });

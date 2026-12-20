@@ -6,9 +6,10 @@ import { DishArt } from '@/components/DishArt';
 import { Icon } from '@/components/Icon';
 import { Header, Screen } from '@/components/Screen';
 import { T } from '@/components/Text';
-import { Card, Divider, EmptyState, Gap, Row, SectionTitle, Stepper } from '@/components/ui';
+import { Card, Divider, EmptyState, Gap, Row, SectionTitle, Stepper, Toggle } from '@/components/ui';
 import { VegMark } from '@/components/VegMark';
 import { evaluateCoupon, slabLabel } from '@/logic/pricing';
+import { MAX_REDEEM_SHARE, maxRedeemable } from '@/logic/rewards';
 import { useAddress, useCart, useCatalog } from '@/store/selectors';
 import { useStore } from '@/store/useStore';
 import { TOUCH, useTheme } from '@/theme';
@@ -22,6 +23,9 @@ export default function Cart() {
   const settings = useStore((s) => s.settings);
   const setQty = useStore((s) => s.setQty);
   const applyCoupon = useStore((s) => s.applyCoupon);
+  const points = useStore((s) => s.points);
+  const usePoints = useStore((s) => s.cart.usePoints);
+  const setUsePoints = useStore((s) => s.setUsePoints);
   const showToast = useStore((s) => s.showToast);
   const [code, setCode] = useState('');
 
@@ -177,6 +181,14 @@ export default function Cart() {
         </>
       )}
 
+      <Gap h={4} />
+      <PointsCard
+        balance={points}
+        usable={maxRedeemable(points, Math.max(0, bill.subtotal - bill.discount))}
+        on={usePoints}
+        onChange={setUsePoints}
+      />
+
       <SectionTitle title="Bill details" />
       <Card>
         <BillRow label="Item total" value={`₹${bill.subtotal}`} />
@@ -189,6 +201,7 @@ export default function Cart() {
           />
         ) : null}
         {bill.discount > 0 ? <BillRow label={`Coupon (${bill.couponCode})`} value={`−₹${bill.discount}`} mint /> : null}
+        {bill.pointsUsed > 0 ? <BillRow label={`Tindy points (${bill.pointsUsed})`} value={`−₹${bill.pointsUsed}`} mint /> : null}
         <BillRow label={`GST (sample ${Math.round(bill.gstRate * 100)}%)`} value={`₹${bill.gst}`} />
         <Divider />
         <Row between>
@@ -205,6 +218,27 @@ export default function Cart() {
         </T>
       </Row>
     </Screen>
+  );
+}
+
+function PointsCard({ balance, usable, on, onChange }: { balance: number; usable: number; on: boolean; onChange: (v: boolean) => void }) {
+  const t = useTheme();
+  const none = usable <= 0;
+  return (
+    <Card accent={on && !none ? 'mint' : undefined} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+      <Icon name="coin" size={22} color={none ? t.c.textFaint : t.c.mint} />
+      <View style={{ flex: 1 }}>
+        <T w="bold">{none ? 'Tindy points' : `Use ${usable} points`}</T>
+        <T v="small" dim>
+          {balance <= 0
+            ? 'Earn 5% back as points on every delivered order.'
+            : none
+              ? `You have ${balance} points.`
+              : `Save ₹${usable} · balance ${balance} · up to ${Math.round(MAX_REDEEM_SHARE * 100)}% of items`}
+        </T>
+      </View>
+      {none ? null : <Toggle value={on} onChange={onChange} label="Use Tindy points" />}
+    </Card>
   );
 }
 

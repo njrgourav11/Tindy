@@ -4,18 +4,29 @@ import { roadDistanceKm } from '@/logic/geo';
 import { checkDelivery, computeBill, type Bill, type DeliveryCheck } from '@/logic/pricing';
 import type { Order } from '@/logic/orders';
 import type { Address, Catalog, Dish, Restaurant } from '@/logic/types';
-import { useStore } from './useStore';
+import { allAddresses, useStore } from './useStore';
 
-const EMPTY: Catalog = { restaurants: [], dishes: [], categories: [], addresses: [], riders: [], coupons: [] };
+const EMPTY: Catalog = { restaurants: [], dishes: [], categories: [], addresses: [], riders: [], coupons: [], areas: [] };
 
 export function useCatalog(): Catalog {
   return useStore((s) => s.catalog) ?? EMPTY;
 }
 
+/** Sample addresses plus the ones the customer added. */
+export function useAddresses(): Address[] {
+  const cat = useStore((s) => s.catalog);
+  const custom = useStore((s) => s.customAddresses);
+  return useMemo(() => allAddresses(cat, custom), [cat, custom]);
+}
+
 export function useAddress(): Address | undefined {
-  const cat = useCatalog();
+  const list = useAddresses();
   const id = useStore((s) => s.addressId);
-  return cat.addresses.find((a) => a.id === id) ?? cat.addresses[0];
+  return list.find((a) => a.id === id) ?? list[0];
+}
+
+export function useUnreadNotices(): number {
+  return useStore((s) => s.notifications.filter((n) => !n.read).length);
 }
 
 export interface RestaurantView {
@@ -74,6 +85,7 @@ export function useCart(): CartSummary {
   const cat = useCatalog();
   const cart = useStore((s) => s.cart);
   const settings = useStore((s) => s.settings);
+  const points = useStore((s) => s.points);
   const view = useRestaurantView(cart.restaurantId ?? undefined);
   return useMemo(() => {
     const lines: CartLine[] = Object.entries(cart.items).flatMap(([id, qty]) => {
@@ -83,10 +95,13 @@ export function useCart(): CartSummary {
     const count = lines.reduce((t, l) => t + l.qty, 0);
     const subtotal = lines.reduce((t, l) => t + l.qty * l.dish.price, 0);
     const bill = view && count > 0
-      ? computeBill({ subtotal, distanceKm: view.distanceKm, couponCode: cart.coupon, coupons: cat.coupons, settings })
+      ? computeBill({
+          subtotal, distanceKm: view.distanceKm, couponCode: cart.coupon, coupons: cat.coupons, settings,
+          pointsBalance: cart.usePoints ? points : 0,
+        })
       : null;
     return { view, lines, count, subtotal, bill };
-  }, [cart, cat, settings, view]);
+  }, [cart, cat, settings, view, points]);
 }
 
 export function useOrder(id: string | undefined): Order | undefined {

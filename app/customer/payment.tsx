@@ -15,8 +15,11 @@ import { useTheme } from '@/theme';
 const METHODS: { id: PaymentMethod; title: string; body: string; icon: IconName }[] = [
   { id: 'UPI', title: 'UPI', body: 'Pay with any UPI app (mock)', icon: 'zap' },
   { id: 'CARD', title: 'Debit or credit card', body: 'Visa, Mastercard, RuPay (mock)', icon: 'card' },
+  { id: 'NETBANKING', title: 'Net banking', body: 'All major Indian banks (mock)', icon: 'bank' },
   { id: 'CASH', title: 'Cash on delivery', body: 'Pay the rider at your door', icon: 'cash' },
 ];
+
+const BANKS = ['State Bank of India', 'HDFC Bank', 'ICICI Bank', 'Axis Bank', 'Bank of Baroda', 'Kotak Mahindra Bank', 'Punjab National Bank', 'Union Bank of India'];
 
 type Phase = 'idle' | 'processing' | 'failed';
 
@@ -29,6 +32,7 @@ export default function Payment() {
   const [method, setMethod] = useState<PaymentMethod>('UPI');
   const [outcome, setOutcome] = useState<'success' | 'fail'>('success');
   const [phase, setPhase] = useState<Phase>('idle');
+  const [bank, setBank] = useState<string | null>(null);
 
   const bill = cart.bill;
   if (!bill || !cart.view || cart.count === 0) {
@@ -43,7 +47,7 @@ export default function Payment() {
   const cashBlocked = !bill.cashAllowed;
 
   const finish = () => {
-    const r = placeOrder(method);
+    const r = placeOrder(method, method === 'NETBANKING' ? bank : null);
     if (!r.ok) {
       setPhase('idle');
       showToast(r.error, 'error');
@@ -57,6 +61,10 @@ export default function Payment() {
   };
 
   const pay = () => {
+    if (method === 'NETBANKING' && !bank) {
+      showToast('Choose your bank first', 'error');
+      return;
+    }
     if (method === 'CASH') {
       finish();
       return;
@@ -75,7 +83,7 @@ export default function Payment() {
   return (
     <Screen
       header={<Header title="Payment" subtitle={cart.view.restaurant.name} />}
-      footer={<Button label={method === 'CASH' ? `Place order · ₹${bill.total}` : `Pay ₹${bill.total}`} onPress={pay} loading={phase === 'processing'} />}
+      footer={<Button label={method === 'CASH' ? `Place order · ₹${bill.total}` : method === 'NETBANKING' && !bank ? 'Choose your bank' : `Pay ₹${bill.total}`} onPress={pay} loading={phase === 'processing'} />}
     >
       <Card accent="pink">
         <Row between>
@@ -115,6 +123,35 @@ export default function Payment() {
         );
       })}
 
+      {method === 'NETBANKING' ? (
+        <>
+          <SectionTitle title="Choose your bank" />
+          <Card style={{ paddingVertical: 4 }}>
+            {BANKS.map((b, i) => {
+              const on = bank === b;
+              return (
+                <Pressable
+                  key={b}
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: on }}
+                  onPress={() => {
+                    tapFeedback();
+                    setBank(b);
+                  }}
+                  style={[styles.bank, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: t.c.border }]}
+                >
+                  <Icon name="bank" size={18} color={on ? t.c.pink : t.c.textDim} />
+                  <T w={on ? 'bold' : 'medium'} style={{ flex: 1 }}>{b}</T>
+                  <View style={[styles.radio, { borderColor: on ? t.c.pink : t.c.textFaint }]}>
+                    {on ? <View style={[styles.dot, { backgroundColor: t.c.pink }]} /> : null}
+                  </View>
+                </Pressable>
+              );
+            })}
+          </Card>
+        </>
+      ) : null}
+
       {method !== 'CASH' ? (
         <>
           <SectionTitle title="Demo: payment result" />
@@ -134,7 +171,7 @@ export default function Payment() {
               <>
                 <ActivityIndicator size="large" color={t.c.mint} />
                 <T v="h3" w="bold" center>Processing payment…</T>
-                <T v="small" dim center>Talking to the mock {method === 'UPI' ? 'UPI app' : 'bank'}. Don't close the app.</T>
+                <T v="small" dim center>Talking to {method === 'UPI' ? 'your UPI app' : method === 'NETBANKING' && bank ? bank : 'your bank'} (mock). Don't close the app.</T>
               </>
             ) : (
               <>
@@ -160,6 +197,7 @@ export default function Payment() {
 const styles = StyleSheet.create({
   method: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 16, borderWidth: 1.5, marginBottom: 10, minHeight: 72 },
   mIcon: { width: 44, height: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  bank: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 52 },
   radio: { width: 22, height: 22, borderRadius: 11, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
   dot: { width: 10, height: 10, borderRadius: 5 },
   overlay: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },

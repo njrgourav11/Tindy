@@ -12,7 +12,7 @@ import { T } from '@/components/Text';
 import { Card, EmptyState, Gap, Row, SectionTitle, Toggle } from '@/components/ui';
 import { VegMark } from '@/components/VegMark';
 import { PAUSE_THRESHOLD_KM } from '@/logic/pricing';
-import { useAddress, useCart, useCatalog, useRestaurantViews } from '@/store/selectors';
+import { useAddress, useCart, useCatalog, useRestaurantViews, useUnreadNotices } from '@/store/selectors';
 import { useStore } from '@/store/useStore';
 import { TOUCH, useTheme } from '@/theme';
 
@@ -28,6 +28,7 @@ export default function Home() {
   const name = useStore((s) => s.session.name);
   const activeOrder = useStore((s) => s.orders.find((o) => !['DELIVERED', 'REJECTED', 'CANCELLED'].includes(o.status)));
   const [category, setCategory] = useState<string | null>(null);
+  const unread = useUnreadNotices();
 
   const list = useMemo(() => {
     const vegIds = new Set(cat.dishes.filter((d) => d.veg).map((d) => d.restaurantId));
@@ -60,6 +61,7 @@ export default function Home() {
           </Row>
           <T v="small" dim numberOfLines={1} style={{ marginLeft: 24 }}>{address?.line}</T>
         </Pressable>
+        <IconButton name="bell" label={unread ? `Notifications, ${unread} new` : 'Notifications'} badge={unread} onPress={() => router.push('/customer/notifications')} />
         <IconButton name="user" label="Account" onPress={() => router.push('/customer/account')} />
       </View>
 

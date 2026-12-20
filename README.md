@@ -50,7 +50,7 @@ Accept "Generate a new Android Keystore" when asked. When the build finishes (ab
 npm run check
 ```
 
-Runs `tsc --noEmit` (strict) and the Jest unit tests for pricing, order transitions, route maths and mock data.
+Runs `tsc --noEmit` (strict) and the Jest unit tests for pricing, points, opening hours, order transitions, route maths and mock data.
 
 ## Demo controls
 
@@ -66,7 +66,7 @@ The small pink **DEMO** tab on the left edge opens the role switcher:
 
 **0:20 — Browse (30 s).** Home: offers, categories, Veg only switch. Point out each restaurant's distance, delivery fee and ETA. Scroll to Chilika Seafood Shack: *"16.8 km, beyond our 15 km limit, so it can't take orders."*
 
-**0:50 — Order (35 s).** Open Silk City Biryani, add Chicken Dum Biryani ×2. Cart: tap TINDY50 (₹50 off from ₹299). Show the bill: item total, distance-slab fee, coupon, sample 5% GST. Proceed to pay, set the demo result to **Fails**, pay → "Payment failed, no money taken". Try again → success. Tracking screen shows the 4-digit **delivery code**.
+**0:50 — Order (35 s).** Open Silk City Biryani, add Chicken Dum Biryani ×2. Cart: tap TINDY50 (₹50 off from ₹299). Show the bill: item total, distance-slab fee, coupon, sample 5% GST. Proceed to pay, set the demo result to **Fails**, pay → "Payment failed, no money taken". Try again → success. Tracking screen shows the 4-digit **delivery code**. (Also worth showing: switch on **Use Tindy points** in the cart, or pay by **Net banking**.)
 
 **1:25 — Restaurant (25 s).** DEMO → Restaurant. Full-screen alert rings and vibrates. Accept with **15 min**. Open Menu & stock, switch an item to Sold out: *"customers see this instantly."*
 
@@ -74,7 +74,19 @@ The small pink **DEMO** tab on the left edge opens the role switcher:
 
 **2:15 — Rider (35 s).** DEMO → Rider (light theme for sunlight). Accept the offer. DEMO → Restaurant → **Mark food ready**. DEMO → Rider → **Confirm pickup**: the bike moves along the route. Enter the delivery code from the customer screen → **Delivered**. Earnings tab shows the payout.
 
-**2:50 — Close (10 s).** DEMO → Customer: order shows Delivered with a **Rate your order** button. *"Every step was live across four apps sharing one system."* To run it hands-free, use **Auto-play order**; **Reset demo** to start over.
+**2:50 — Close (10 s).** DEMO → Customer: a push banner says the order was delivered and how many points were earned. Rate the food and the rider separately, then tap **Reorder**. *"Every step was live across four apps sharing one system."* To run it hands-free, use **Auto-play order**; **Reset demo** to start over.
+
+## Customer app features
+
+- **Search**: live suggestions (restaurants, cuisines, dishes) with the match in bold, recent searches, popular chips.
+- **Addresses**: saved Home / Work / Other; add, edit and delete; "Use my current location" (simulated GPS) with a preview of how many restaurants deliver there.
+- **Restaurants**: opening hours, pure-veg tag, distance, fee and ETA from the slab table.
+- **Tindy points**: 50 welcome points; earn 5% of the item total on delivery; redeem in the cart for up to 20% of the order (1 point = ₹1); points come back if an order is cancelled or rejected. Referral code with Share on the Account tab.
+- **Payment**: UPI, card, net banking (bank picker) and cash (up to 6 km).
+- **Alerts**: an in-app push banner at every step (accepted, rider assigned, ready, on the way, delivered) and a Notifications screen.
+- **Tracking**: live map, delivery code, masked call to the rider (an in-app call screen that dials nothing).
+- **After delivery**: separate food and rider ratings, one-tap reorder from the order or the Orders tab.
+- **Account**: edit name, points history, Help & FAQs built from the live fee settings.
 
 ## Pricing rules (src/logic/pricing.ts)
 
@@ -85,7 +97,7 @@ The small pink **DEMO** tab on the left edge opens the role switcher:
 | 6–10 km | ₹65 | ₹249 | 40–50 min |
 | 10–15 km | ₹100 | ₹399 | 50–60 min |
 
-No delivery beyond 15 km. Cash only up to 6 km. TINDY50: ₹50 off from ₹299. FREEDEL: free delivery from ₹499. GST: sample 5% on the item total after discount. Admin can edit fees and minimums, the maximum radius, the 6 km pause and the commission; changes apply immediately.
+No delivery beyond 15 km. Cash only up to 6 km. TINDY50: ₹50 off from ₹299. FREEDEL: free delivery from ₹499. GST: sample 5% on the item total after the coupon and points. Admin can edit fees and minimums, the maximum radius, the 6 km pause and the commission; changes apply immediately.
 
 ## Order flow (src/logic/orders.ts)
 

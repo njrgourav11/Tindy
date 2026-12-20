@@ -12,6 +12,7 @@ import { api } from '@/services/api';
 import { useStore } from '@/store/useStore';
 import { ThemeProvider, darkTheme } from '@/theme';
 import { DemoSwitcher } from '@/components/DemoSwitcher';
+import { PushBanner } from '@/components/PushBanner';
 import { Toast } from '@/components/Toast';
 import { Button } from '@/components/Button';
 import { T } from '@/components/Text';
@@ -48,6 +49,7 @@ export default function RootLayout() {
         <View style={{ flex: 1, backgroundColor: darkTheme.c.bg }}>
           <Stack screenOptions={{ headerShown: false, animation: 'fade', contentStyle: { backgroundColor: darkTheme.c.bg } }} />
           <DemoSwitcher />
+          <PushBanner />
           <Toast />
         </View>
       </ThemeProvider>

@@ -21,8 +21,35 @@ export default function Search() {
   const views = useRestaurantViews();
   const vegOnly = useStore((s) => s.vegOnly);
   const setVegOnly = useStore((s) => s.setVegOnly);
+  const recent = useStore((s) => s.recentSearches);
+  const addRecent = useStore((s) => s.addRecentSearch);
+  const clearRecent = useStore((s) => s.clearRecentSearches);
   const [q, setQ] = useState('');
   const query = q.trim().toLowerCase();
+
+  /** Every searchable name, once: restaurants, cuisines, categories and dishes. */
+  const terms = useMemo(() => {
+    const set = new Map<string, 'store' | 'search'>();
+    cat.restaurants.forEach((r) => {
+      set.set(r.name, 'store');
+      r.cuisine.split(' · ').forEach((c) => { if (!set.has(c)) set.set(c, 'search'); });
+    });
+    cat.categories.forEach((c) => { if (!set.has(c.label)) set.set(c.label, 'search'); });
+    cat.dishes.forEach((d) => { if (!set.has(d.name)) set.set(d.name, 'search'); });
+    return [...set.entries()].map(([label, icon]) => ({ label, icon }));
+  }, [cat.restaurants, cat.categories, cat.dishes]);
+
+  const suggestions = useMemo(() => {
+    if (query.length < 1) return [];
+    const starts = terms.filter((x) => x.label.toLowerCase().split(/[\s(]+/).some((w) => w.startsWith(query)) || x.label.toLowerCase().startsWith(query));
+    const contains = query.length >= 2 ? terms.filter((x) => !starts.includes(x) && x.label.toLowerCase().includes(query)) : [];
+    return [...starts, ...contains].filter((x) => x.label.toLowerCase() !== query).slice(0, 6);
+  }, [terms, query]);
+
+  const pick = (term: string) => {
+    setQ(term);
+    addRecent(term);
+  };
 
   const { restaurants, dishes } = useMemo(() => {
     if (query.length < 2) return { restaurants: [], dishes: [] };
@@ -50,6 +77,7 @@ export default function Search() {
           placeholder="Search dishes or restaurants"
           placeholderTextColor={t.c.textFaint}
           returnKeyType="search"
+          onSubmitEditing={() => addRecent(q)}
           accessibilityLabel="Search"
           style={[styles.input, { color: t.c.text, fontFamily: t.fonts.medium }]}
         />
@@ -67,12 +95,42 @@ export default function Search() {
         <Toggle value={vegOnly} onChange={setVegOnly} label="Veg only" />
       </Row>
 
+      {suggestions.length > 0 ? (
+        <View style={[styles.suggest, { backgroundColor: t.c.card }]} accessibilityLabel="Suggestions">
+          {suggestions.map((sug, i) => (
+            <Pressable
+              key={sug.label}
+              accessibilityRole="button"
+              accessibilityLabel={`Search for ${sug.label}`}
+              onPress={() => pick(sug.label)}
+              style={({ pressed }) => [styles.sugRow, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: t.c.border }, { opacity: pressed ? 0.7 : 1 }]}
+            >
+              <Icon name={sug.icon} size={16} color={t.c.textDim} />
+              <Highlight text={sug.label} query={query} />
+              <Icon name="chevron-right" size={16} color={t.c.textFaint} />
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
+
       {query.length < 2 ? (
         <>
-          <SectionTitle title="Popular in Berhampur" />
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-            {POPULAR.map((p) => <Chip key={p} label={p} onPress={() => setQ(p)} />)}
-          </View>
+          {query.length === 0 && recent.length > 0 ? (
+            <>
+              <SectionTitle title="Recent searches" action="Clear" onAction={clearRecent} />
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                {recent.map((p) => <Chip key={p} label={p} icon={<Icon name="clock" size={14} color={t.c.textDim} />} onPress={() => pick(p)} />)}
+              </View>
+            </>
+          ) : null}
+          {query.length === 0 ? (
+            <>
+              <SectionTitle title="Popular in Berhampur" />
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                {POPULAR.map((p) => <Chip key={p} label={p} onPress={() => pick(p)} />)}
+              </View>
+            </>
+          ) : null}
         </>
       ) : restaurants.length === 0 && dishes.length === 0 ? (
         <EmptyState icon="search" title={`No results for "${q.trim()}"`} body="Try biryani, thali, momos or chhena poda." />
@@ -83,7 +141,10 @@ export default function Search() {
             <Pressable
               key={v.restaurant.id}
               accessibilityRole="button"
-              onPress={() => router.push(`/customer/restaurant/${v.restaurant.id}`)}
+              onPress={() => {
+                addRecent(q);
+                router.push(`/customer/restaurant/${v.restaurant.id}`);
+              }}
               style={({ pressed }) => [styles.rest, { backgroundColor: t.c.card, opacity: pressed ? 0.8 : v.orderable ? 1 : 0.6 }]}
             >
               <View style={[styles.restArt, { backgroundColor: v.restaurant.tint }]}>
@@ -107,7 +168,22 @@ export default function Search() {
   );
 }
 
+function Highlight({ text, query }: { text: string; query: string }) {
+  const t = useTheme();
+  const i = text.toLowerCase().indexOf(query);
+  if (i < 0 || !query) return <T style={{ flex: 1 }} numberOfLines={1}>{text}</T>;
+  return (
+    <T style={{ flex: 1 }} numberOfLines={1} dim>
+      {text.slice(0, i)}
+      <T w="bold" color={t.c.text}>{text.slice(i, i + query.length)}</T>
+      {text.slice(i + query.length)}
+    </T>
+  );
+}
+
 const styles = StyleSheet.create({
+  suggest: { borderRadius: 14, marginTop: 8, paddingHorizontal: 14 },
+  sugRow: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48 },
   box: { flexDirection: 'row', alignItems: 'center', gap: 10, height: 54, borderRadius: 14, borderWidth: 1.5, paddingLeft: 14 },
   input: { flex: 1, height: 54, fontSize: 16 },
   clear: { width: TOUCH, height: TOUCH, alignItems: 'center', justifyContent: 'center' },

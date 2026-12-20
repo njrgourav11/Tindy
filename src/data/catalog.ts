@@ -2,7 +2,7 @@
  * Mock catalog for the demo. Coordinates are km on a local Berhampur grid,
  * with the default "Home" address at (0, 0).
  */
-import type { Address, Catalog, Category, Coupon, Dish, DishArtKind, Restaurant, Rider } from '@/logic/types';
+import type { Address, Area, Catalog, Category, Coupon, Dish, DishArtKind, Restaurant, Rider } from '@/logic/types';
 
 export const categories: Category[] = [
   { id: 'biryani', label: 'Biryani', art: 'biryani' },
@@ -16,16 +16,16 @@ export const categories: Category[] = [
 ];
 
 export const restaurants: Restaurant[] = [
-  { id: 'silk-city-biryani', name: 'Silk City Biryani', cuisine: 'Biryani · Mughlai', area: 'Bada Bazar', rating: 4.5, ratingCount: '2.1k', priceForTwo: 400, pureVeg: false, categories: ['biryani', 'north'], art: 'biryani', tint: '#2A1F14', location: { x: 1.2, y: 1.3 }, promoted: true },
-  { id: 'ganjam-thali-ghar', name: 'Ganjam Thali Ghar', cuisine: 'Odia · Thali', area: 'Gandhi Nagar', rating: 4.6, ratingCount: '1.4k', priceForTwo: 300, pureVeg: true, categories: ['thali'], art: 'thali', tint: '#1E2614', location: { x: -0.9, y: 0.7 } },
-  { id: 'bada-bazar-chaat', name: 'Bada Bazar Chaat Corner', cuisine: 'Street food · Chaat', area: 'Bada Bazar', rating: 4.3, ratingCount: '980', priceForTwo: 150, pureVeg: true, categories: ['street'], art: 'chaat', tint: '#2A2312', location: { x: 0.5, y: 0.45 } },
-  { id: 'chhena-poda-co', name: 'Chhena Poda Co.', cuisine: 'Odia sweets · Desserts', area: 'Courtpeta', rating: 4.7, ratingCount: '3.2k', priceForTwo: 200, pureVeg: true, categories: ['sweets'], art: 'chhenapoda', tint: '#2B1A22', location: { x: -2.2, y: 1.8 } },
-  { id: 'gopalpur-grill', name: 'Gopalpur Grill House', cuisine: 'Seafood · Coastal', area: 'Ankuli', rating: 4.4, ratingCount: '1.1k', priceForTwo: 600, pureVeg: false, categories: ['seafood'], art: 'fish', tint: '#12222A', location: { x: 2.4, y: -2.6 } },
-  { id: 'tandoor-tales', name: 'Tandoor Tales', cuisine: 'North Indian · Tandoor', area: 'Lanjipalli', rating: 4.2, ratingCount: '760', priceForTwo: 500, pureVeg: false, categories: ['north'], art: 'kebab', tint: '#2A1A14', location: { x: 3.5, y: 2.4 } },
-  { id: 'rushikulya-momos', name: 'Rushikulya Momos', cuisine: 'Momos · Chinese', area: 'Ambapua', rating: 4.1, ratingCount: '640', priceForTwo: 250, pureVeg: false, categories: ['chinese'], art: 'momo', tint: '#1C1F2A', location: { x: -4.6, y: -3.6 } },
-  { id: 'brick-oven', name: 'Brick Oven Pizza Co.', cuisine: 'Pizza · Italian', area: 'Engineering School Rd', rating: 4.3, ratingCount: '890', priceForTwo: 550, pureVeg: false, categories: ['pizza'], art: 'pizza', tint: '#2A1616', location: { x: 5.5, y: -4.5 } },
-  { id: 'nh16-dhaba', name: 'NH16 Highway Dhaba', cuisine: 'Punjabi · Dhaba', area: 'Gopalpur Rd', rating: 4.0, ratingCount: '520', priceForTwo: 450, pureVeg: false, categories: ['north', 'thali'], art: 'paneer', tint: '#26200F', location: { x: -7.5, y: 6 } },
-  { id: 'chilika-shack', name: 'Chilika Seafood Shack', cuisine: 'Seafood · Odia', area: 'Chhatrapur', rating: 4.5, ratingCount: '410', priceForTwo: 700, pureVeg: false, categories: ['seafood'], art: 'prawn', tint: '#0F2228', location: { x: -10, y: -9 } },
+  { id: 'silk-city-biryani', name: 'Silk City Biryani', cuisine: 'Biryani · Mughlai', area: 'Bada Bazar', rating: 4.5, ratingCount: '2.1k', priceForTwo: 400, pureVeg: false, categories: ['biryani', 'north'], art: 'biryani', tint: '#2A1F14', location: { x: 1.2, y: 1.3 }, promoted: true, opensAt: '11:00', closesAt: '23:00' },
+  { id: 'ganjam-thali-ghar', name: 'Ganjam Thali Ghar', cuisine: 'Odia · Thali', area: 'Gandhi Nagar', rating: 4.6, ratingCount: '1.4k', priceForTwo: 300, pureVeg: true, categories: ['thali'], art: 'thali', tint: '#1E2614', location: { x: -0.9, y: 0.7 }, opensAt: '11:30', closesAt: '22:30' },
+  { id: 'bada-bazar-chaat', name: 'Bada Bazar Chaat Corner', cuisine: 'Street food · Chaat', area: 'Bada Bazar', rating: 4.3, ratingCount: '980', priceForTwo: 150, pureVeg: true, categories: ['street'], art: 'chaat', tint: '#2A2312', location: { x: 0.5, y: 0.45 }, opensAt: '16:00', closesAt: '22:00' },
+  { id: 'chhena-poda-co', name: 'Chhena Poda Co.', cuisine: 'Odia sweets · Desserts', area: 'Courtpeta', rating: 4.7, ratingCount: '3.2k', priceForTwo: 200, pureVeg: true, categories: ['sweets'], art: 'chhenapoda', tint: '#2B1A22', location: { x: -2.2, y: 1.8 }, opensAt: '09:00', closesAt: '22:00' },
+  { id: 'gopalpur-grill', name: 'Gopalpur Grill House', cuisine: 'Seafood · Coastal', area: 'Ankuli', rating: 4.4, ratingCount: '1.1k', priceForTwo: 600, pureVeg: false, categories: ['seafood'], art: 'fish', tint: '#12222A', location: { x: 2.4, y: -2.6 }, opensAt: '12:00', closesAt: '23:00' },
+  { id: 'tandoor-tales', name: 'Tandoor Tales', cuisine: 'North Indian · Tandoor', area: 'Lanjipalli', rating: 4.2, ratingCount: '760', priceForTwo: 500, pureVeg: false, categories: ['north'], art: 'kebab', tint: '#2A1A14', location: { x: 3.5, y: 2.4 }, opensAt: '12:00', closesAt: '23:30' },
+  { id: 'rushikulya-momos', name: 'Rushikulya Momos', cuisine: 'Momos · Chinese', area: 'Ambapua', rating: 4.1, ratingCount: '640', priceForTwo: 250, pureVeg: false, categories: ['chinese'], art: 'momo', tint: '#1C1F2A', location: { x: -4.6, y: -3.6 }, opensAt: '12:00', closesAt: '22:30' },
+  { id: 'brick-oven', name: 'Brick Oven Pizza Co.', cuisine: 'Pizza · Italian', area: 'Engineering School Rd', rating: 4.3, ratingCount: '890', priceForTwo: 550, pureVeg: false, categories: ['pizza'], art: 'pizza', tint: '#2A1616', location: { x: 5.5, y: -4.5 }, opensAt: '11:00', closesAt: '23:00' },
+  { id: 'nh16-dhaba', name: 'NH16 Highway Dhaba', cuisine: 'Punjabi · Dhaba', area: 'Gopalpur Rd', rating: 4.0, ratingCount: '520', priceForTwo: 450, pureVeg: false, categories: ['north', 'thali'], art: 'paneer', tint: '#26200F', location: { x: -7.5, y: 6 }, opensAt: '07:00', closesAt: '23:59' },
+  { id: 'chilika-shack', name: 'Chilika Seafood Shack', cuisine: 'Seafood · Odia', area: 'Chhatrapur', rating: 4.5, ratingCount: '410', priceForTwo: 700, pureVeg: false, categories: ['seafood'], art: 'prawn', tint: '#0F2228', location: { x: -10, y: -9 }, opensAt: '12:00', closesAt: '22:00' },
 ];
 
 let n = 0;
@@ -118,9 +118,9 @@ export const dishes: Dish[] = [
 ];
 
 export const addresses: Address[] = [
-  { id: 'home', label: 'Home', line: 'Plot 42, 3rd Lane, Gandhi Nagar', landmark: 'Near Gandhi Nagar Park', location: { x: 0, y: 0 } },
-  { id: 'work', label: 'Work', line: '2nd Floor, Silk City Tower, Gate Bazar', landmark: 'Opposite SBI', location: { x: 1.0, y: 1.6 } },
-  { id: 'parents', label: 'Parents', line: 'House 7, College Square, Ambapua', landmark: 'Behind Ambapua Temple', location: { x: -3.2, y: -3.0 } },
+  { id: 'home', kind: 'home', label: 'Home', line: 'Plot 42, 3rd Lane, Gandhi Nagar', landmark: 'Near Gandhi Nagar Park', location: { x: 0, y: 0 } },
+  { id: 'work', kind: 'work', label: 'Work', line: '2nd Floor, Silk City Tower, Gate Bazar', landmark: 'Opposite SBI', location: { x: 1.0, y: 1.6 } },
+  { id: 'parents', kind: 'other', label: 'Parents', line: 'House 7, College Square, Ambapua', landmark: 'Behind Ambapua Temple', location: { x: -3.2, y: -3.0 } },
 ];
 
 export const riders: Rider[] = [
@@ -134,4 +134,17 @@ export const coupons: Coupon[] = [
   { code: 'FREEDEL', title: 'Free delivery', description: 'On orders of ₹499 or more', kind: 'FREE_DELIVERY', amount: 0, minSubtotal: 499 },
 ];
 
-export const MOCK_CATALOG: Catalog = { restaurants, dishes, categories, addresses, riders, coupons };
+/** Neighbourhoods for new addresses. Grid km from Gandhi Nagar (0, 0). */
+export const areas: Area[] = [
+  { name: 'Gandhi Nagar', location: { x: 0.2, y: 0.3 } },
+  { name: 'Bada Bazar', location: { x: 0.9, y: 1.0 } },
+  { name: 'Gate Bazar', location: { x: 1.1, y: 1.7 } },
+  { name: 'Courtpeta', location: { x: -1.9, y: 1.4 } },
+  { name: 'Lanjipalli', location: { x: 3.0, y: 2.0 } },
+  { name: 'Ambapua', location: { x: -3.4, y: -2.6 } },
+  { name: 'Ankuli', location: { x: 2.1, y: -2.2 } },
+  { name: 'Engineering School Road', location: { x: 4.8, y: -3.9 } },
+  { name: 'Gopalpur Road', location: { x: -5.6, y: 4.6 } },
+];
+
+export const MOCK_CATALOG: Catalog = { restaurants, dishes, categories, addresses, riders, coupons, areas };

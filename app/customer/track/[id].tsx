@@ -1,8 +1,9 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { confirm } from '@/lib/confirm';
 import { StyleSheet, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Button, IconButton } from '@/components/Button';
+import { CallSheet } from '@/components/CallSheet';
 import { CityMap, riderPhaseFor } from '@/components/CityMap';
 import { Icon } from '@/components/Icon';
 import { StatusSteps, timeOf } from '@/components/OrderBits';
@@ -10,8 +11,9 @@ import { Header, Screen } from '@/components/Screen';
 import { T } from '@/components/Text';
 import { Card, Divider, EmptyState, Gap, Row, SectionTitle } from '@/components/ui';
 import { VegMark } from '@/components/VegMark';
+import { reorderToCart } from '@/hooks/useAddToCart';
 import { useNow } from '@/hooks/useNow';
-import { STATUS_LABEL, type Order } from '@/logic/orders';
+import { PAYMENT_LABEL, STATUS_LABEL, type Order } from '@/logic/orders';
 import { riderById, useCatalog, useOrder } from '@/store/selectors';
 import { toastIfError, useStore } from '@/store/useStore';
 import { useTheme } from '@/theme';
@@ -45,6 +47,7 @@ export default function Track() {
   const cat = useCatalog();
   const cancel = useStore((s) => s.cancel);
   const showToast = useStore((s) => s.showToast);
+  const [calling, setCalling] = useState(false);
 
   if (!order) {
     return (
@@ -55,7 +58,6 @@ export default function Track() {
   }
 
   const restaurant = cat.restaurants.find((r) => r.id === order.restaurantId);
-  const address = cat.addresses.find((a) => a.id === order.addressId);
   const rider = riderById(cat, order.riderId);
   const h = headline(order, now);
   const closed = order.status === 'REJECTED' || order.status === 'CANCELLED';
@@ -68,13 +70,15 @@ export default function Track() {
       footer={
         order.status === 'DELIVERED' && !order.rating ? (
           <Button label="Rate your order" icon="star" onPress={() => router.push(`/customer/rate/${order.id}`)} />
+        ) : !live ? (
+          <Button label="Reorder" icon="repeat" variant="secondary" onPress={() => reorderToCart(order.id, () => router.push('/customer/cart'))} />
         ) : order.status === 'PLACED' ? (
           <Button
             label="Cancel order"
             variant="danger"
             onPress={() =>
               confirm('Cancel this order?', 'The restaurant has not accepted it yet, so you can cancel for free.', 'Cancel order', () => {
-                if (toastIfError(cancel(order.id))) showToast('Order cancelled. Refund started (demo).', 'success');
+                if (toastIfError(cancel(order.id))) showToast(order.payment === 'CASH' ? 'Order cancelled.' : 'Order cancelled. Refund started (demo).', 'success');
               }, 'Keep order')
             }
           />
@@ -89,13 +93,13 @@ export default function Track() {
         <T v="small" color={order.status === 'DELIVERED' ? t.c.onAccent : t.c.textDim}>{h.sub}</T>
       </View>
 
-      {live && restaurant && address ? (
+      {live && restaurant ? (
         <>
           <Gap h={12} />
-          <CityMap from={restaurant.location} to={address.location} phase={phase} phaseStartedAt={startedAt} height={210} />
+          <CityMap from={restaurant.location} to={order.addressLocation} phase={phase} phaseStartedAt={startedAt} height={210} />
           <Row gap={14} style={{ marginTop: 8, justifyContent: 'center' }}>
             <Legend color={t.c.pink} label={restaurant.name} />
-            <Legend color={t.c.mint} label={address.label} />
+            <Legend color={t.c.mint} label={order.addressLabel} />
           </Row>
         </>
       ) : null}
@@ -137,7 +141,7 @@ export default function Track() {
             )}
           </View>
           {rider && order.riderStatus === 'ASSIGNED' ? (
-            <IconButton name="phone" label={`Call ${rider.name}`} bg={t.c.cardAlt} onPress={() => showToast('Calls are turned off in this demo')} />
+            <IconButton name="phone" label={`Call ${rider.name}`} bg={t.c.cardAlt} onPress={() => setCalling(true)} />
           ) : null}
         </Card>
       ) : null}
@@ -146,6 +150,7 @@ export default function Track() {
         <Card style={{ marginTop: 12 }}>
           <T w="bold">{order.payment === 'CASH' ? 'Nothing to pay' : `Refund of ₹${order.bill.total} started`}</T>
           <T v="small" dim>{order.payment === 'CASH' ? 'This was a cash order, so no money was taken.' : 'It reaches your account in 3–5 working days (demo).'}</T>
+          {order.bill.pointsUsed > 0 ? <T v="small" dim>{order.bill.pointsUsed} points are back in your balance.</T> : null}
           <Gap h={12} />
           <Button label="Order something else" onPress={() => router.replace('/customer/home')} />
         </Card>
@@ -153,7 +158,7 @@ export default function Track() {
 
       {order.rating ? (
         <Card style={{ marginTop: 12 }}>
-          <T w="bold">You rated this {order.rating.stars} ★</T>
+          <T w="bold">You rated the food {order.rating.stars} ★{order.rating.riderStars ? ` and the rider ${order.rating.riderStars} ★` : ''}</T>
           {order.rating.tags.length ? <T v="small" dim>{order.rating.tags.join(' · ')}</T> : null}
           {order.rating.comment ? <T v="small" dim>"{order.rating.comment}"</T> : null}
         </Card>
@@ -180,14 +185,22 @@ export default function Track() {
         <Divider />
         <Row between><T v="small" dim>Delivery fee</T><T v="small">{order.bill.deliveryFee === 0 ? 'FREE' : `₹${order.bill.deliveryFee}`}</T></Row>
         {order.bill.discount > 0 ? <Row between><T v="small" dim>Coupon ({order.bill.couponCode})</T><T v="small" color={t.c.mint}>−₹{order.bill.discount}</T></Row> : null}
+        {order.bill.pointsUsed > 0 ? <Row between><T v="small" dim>Tindy points</T><T v="small" color={t.c.mint}>−₹{order.bill.pointsUsed}</T></Row> : null}
         <Row between><T v="small" dim>GST (sample 5%)</T><T v="small">₹{order.bill.gst}</T></Row>
         <Divider />
         <Row between>
-          <T w="bold">{order.payment === 'CASH' ? 'To pay in cash' : `Paid by ${order.payment === 'UPI' ? 'UPI' : 'card'}`}</T>
+          <T w="bold">{order.payment === 'CASH' ? (order.status === 'DELIVERED' ? 'Paid in cash' : 'To pay in cash') : `Paid by ${PAYMENT_LABEL[order.payment]}${order.bank ? ` · ${order.bank}` : ''}`}</T>
           <T w="extrabold">₹{order.bill.total}</T>
         </Row>
         <T v="small" faint style={{ marginTop: 8 }}>To {order.addressLabel}: {order.addressLine} · {order.distanceKm.toFixed(1)} km</T>
+        {order.pointsEarned > 0 ? (
+          <Row gap={6} style={{ marginTop: 8 }}>
+            <Icon name="coin" size={16} color={t.c.mint} />
+            <T v="small" w="semibold" color={t.c.mint}>You earned {order.pointsEarned} Tindy points on this order</T>
+          </Row>
+        ) : null}
       </Card>
+      {rider ? <CallSheet visible={calling} name={rider.name} role={`Your rider · ${rider.vehicle}`} onClose={() => setCalling(false)} /> : null}
     </Screen>
   );
 }
